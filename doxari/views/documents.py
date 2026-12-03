@@ -21,7 +21,13 @@ from flask import (
 
 from ..config import FILE_TYPES, MAX_BULK_FILES, MAX_UPLOAD_MB, SIGNED_URL_SECONDS, STORAGE_LIMIT_MB
 from ..models import FALLBACK_CATEGORY, extension_of, human_size, type_info
-from ..security import login_required, validate_upload, wants_json
+from ..security import (
+    login_required,
+    safe_next_url,
+    same_origin_path,
+    validate_upload,
+    wants_json,
+)
 from ..services import extract_text
 from ..supabase_api import SupabaseError
 
@@ -457,7 +463,8 @@ def _done(message, category="success", redirect_to=None):
     if wants_json():
         return jsonify({"ok": True, "message": message})
     flash(message, category)
-    return redirect(redirect_to or request.form.get("next") or url_for("documents.list_documents"))
+    target = redirect_to or request.form.get("next")
+    return redirect(safe_next_url(target, url_for("documents.list_documents")))
 
 
 @bp.route("/documents/<document_id>/rename", methods=["POST"])
@@ -516,7 +523,8 @@ def favorite(document_id):
         return jsonify({"ok": True, "favorite": new_state,
                         "message": "Added to favorites." if new_state else "Removed from favorites."})
     flash("Added to favorites." if new_state else "Removed from favorites.", "success")
-    return redirect(request.form.get("next") or request.referrer or url_for("documents.list_documents"))
+    target = request.form.get("next") or same_origin_path(request.referrer)
+    return redirect(safe_next_url(target, url_for("documents.list_documents")))
 
 
 @bp.route("/documents/<document_id>/delete", methods=["POST"])

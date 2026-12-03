@@ -107,6 +107,33 @@ big = A.post(BASE + "/upload", data={"csrf_token": ta},
 check("oversized upload rejected", big.status_code in (400, 413) or b"failed" in big.content,
       str(big.status_code))
 
+# redirects: `next` must never send anyone off-site
+ta = csrf(A, "/documents")
+unsafe = ["//evil.example", "https://evil.example", "/\\evil.example", "/\t/evil.example"]
+for bad_next in unsafe:
+    r = A.post(BASE + f"/documents/{doc}/favorite", data={"csrf_token": ta, "next": bad_next},
+               allow_redirects=False)
+    loc = r.headers.get("Location", "")
+    check(f"favorite rejects unsafe next {bad_next!r}",
+          r.status_code in (200, 302) and "evil.example" not in loc, f"{r.status_code} {loc}")
+r = A.post(BASE + f"/documents/{doc}/favorite", data={"csrf_token": ta, "next": "/trash"},
+           allow_redirects=False)
+check("favorite keeps a safe next", r.headers.get("Location", "").endswith("/trash"),
+      r.headers.get("Location", ""))
+r = A.post(BASE + "/settings/onboarding", data={"csrf_token": ta, "next": "//evil.example"},
+           allow_redirects=False)
+loc = r.headers.get("Location", "")
+check("onboarding rejects unsafe next", r.status_code in (200, 302) and "evil.example" not in loc,
+      f"{r.status_code} {loc}")
+r = A.post(BASE + f"/documents/{doc}/share",
+           data={"csrf_token": ta, "email": f"int{stamp}@example.com", "permission": "view",
+                 "next": "//evil.example"},
+           allow_redirects=False)
+loc = r.headers.get("Location", "")
+check("share rejects unsafe next", r.status_code in (200, 302) and "evil.example" not in loc,
+      f"{r.status_code} {loc}")
+check("share still returns to the document", loc.endswith(f"/documents/{doc}"), loc)
+
 # csrf
 r = A.post(BASE + f"/documents/{doc}/delete", headers={"X-Requested-With": "XMLHttpRequest"})
 check("csrf required for mutations", r.status_code == 400, str(r.status_code))

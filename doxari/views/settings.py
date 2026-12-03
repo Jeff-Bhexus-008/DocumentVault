@@ -18,7 +18,7 @@ from flask import (
 
 from ..config import DEFAULT_CATEGORIES, MAX_UPLOAD_MB, STORAGE_LIMIT_MB
 from ..models import human_size
-from ..security import current_user, login_required, wants_json
+from ..security import current_user, login_required, safe_next_url, wants_json
 from ..supabase_api import SupabaseError
 
 bp = Blueprint("settings", __name__)
@@ -169,7 +169,7 @@ def onboarding():
     container.save_prefs(user["id"], onboarded=True)
     if wants_json():
         return jsonify({"ok": True})
-    return redirect(request.form.get("next") or url_for("documents.dashboard"))
+    return redirect(safe_next_url(request.form.get("next"), url_for("documents.dashboard")))
 
 
 @bp.route("/settings/password", methods=["POST"])

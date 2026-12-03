@@ -15,7 +15,7 @@ from flask import (
 )
 
 from ..config import PUBLIC_BASE_URL
-from ..security import current_user, login_required, wants_json
+from ..security import current_user, login_required, safe_next_url, wants_json
 from ..supabase_api import SupabaseError
 
 bp = Blueprint("sharing", __name__)
@@ -261,6 +261,10 @@ def _json_or_flash(message, ok=True, status=200, payload=None):
             body.update(payload)
         return jsonify(body), status
     flash(message, "success" if ok else "error")
-    target = request.form.get("next") or url_for("documents.preview", document_id=request.view_args.get("document_id")) \
-        if request.view_args and request.view_args.get("document_id") else url_for("sharing.shared")
-    return redirect(target)
+    document_id = (request.view_args or {}).get("document_id")
+    fallback = (
+        url_for("documents.preview", document_id=document_id)
+        if document_id
+        else url_for("sharing.shared")
+    )
+    return redirect(safe_next_url(request.form.get("next"), fallback))

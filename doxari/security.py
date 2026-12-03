@@ -7,6 +7,7 @@ import secrets
 import threading
 import time
 import unicodedata
+from urllib.parse import urlsplit
 
 from flask import g, jsonify, redirect, request, session, url_for
 
@@ -269,9 +270,33 @@ def validate_upload(file_storage, declared_name=None):
 
 
 def safe_next_url(target, fallback):
+    """Only ever redirect to a path on this site.
+
+    `next` arrives from form fields, so it must not be able to send someone to
+    another origin. Browsers strip tab and newline characters before parsing a
+    URL, which turns "/\t/evil.example" into "//evil.example".
+    """
     if not target:
         return fallback
-    target = str(target)
+    target = str(target).strip()
+    if any(char in target for char in "\r\n\t"):
+        return fallback
     if not target.startswith("/") or target.startswith("//") or "\\" in target:
         return fallback
     return target
+
+
+def same_origin_path(url):
+    """Reduce an absolute same-origin URL (such as a Referer) to a local path."""
+    if not url:
+        return None
+    try:
+        parsed = urlsplit(str(url))
+    except ValueError:
+        return None
+    if not parsed.netloc or parsed.netloc != request.host:
+        return None
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    return path
